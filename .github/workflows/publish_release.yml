@@ -106,7 +106,7 @@ jobs:
     runs-on: ubuntu-latest
     needs: [create_tag]
     # Only create a release automatically for prereleases. For real releases, release notes should be crafted by hand.
-    if: ${{ github.event.inputs.prerelease }}
+    if: ${{ inputs.prerelease }}
     permissions:
       contents: write
     steps:
