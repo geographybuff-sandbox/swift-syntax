@@ -1,0 +1,53 @@
+name: Condition before and after
+
+on:
+  push:
+    branches: [ci/prerelease-condition-local-parts]
+
+permissions:
+  contents: read
+
+env:
+  BASE: 54fe234b7946bc74195d6143fa903ed28b0eba2c
+  BRANCH: a4abfe631fd1d5879ba6bb823ec09eabdb291828
+
+jobs:
+  check:
+    name: Evaluate the condition and run actionlint
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          path: harness
+          sparse-checkout: .github
+      - uses: actions/checkout@v6
+        with:
+          path: repo
+          ref: ${{ env.BRANCH }}
+          fetch-depth: 2
+          sparse-checkout: .github
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: Commits and versions
+        run: |
+          echo "RESULT branch = $(git -C repo rev-parse HEAD)"; echo "RESULT base = $(git -C repo rev-parse HEAD^)"
+          test "$(git -C repo rev-parse HEAD)" = "$BRANCH"
+          test "$(git -C repo rev-parse HEAD^)" = "$BASE"
+          git -C repo diff HEAD^ HEAD
+          git -C repo show "$BASE:.github/workflows/publish_release.yml" > base.yml
+          git -C repo show "$BRANCH:.github/workflows/publish_release.yml" > branch.yml
+          grep PRETTY_NAME /etc/os-release; node --version
+      - name: Evaluate the condition
+        run: |
+          npm install --no-save --no-audit --no-fund @actions/expressions@0.3.62 yaml@2
+          npm ls @actions/expressions yaml
+          echo "== before"; node harness/.github/local-parts/evaluate-if.mjs base.yml runs runs
+          echo "== this branch"; node harness/.github/local-parts/evaluate-if.mjs branch.yml runs skipped
+      - name: actionlint 1.7.12 with shellcheck
+        run: |
+          curl -sSfLO https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
+          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  actionlint_1.7.12_linux_amd64.tar.gz" | sha256sum -c
+          tar xzf actionlint_1.7.12_linux_amd64.tar.gz actionlint; ./actionlint --version; shellcheck --version | grep ^version
+          ./actionlint -verbose base.yml; echo "RESULT actionlint base exit 0"
+          ./actionlint -verbose branch.yml; echo "RESULT actionlint branch exit 0"
